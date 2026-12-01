@@ -1,5 +1,4 @@
-# Shared by .bashrc and .zshrc: env, PATH, aliases. Must parse in both
-# bash and zsh. Shell-specific frameworks (omz/p10k, omb/ble.sh) stay in the rc.
+# Pre-framework environment for .bashrc and .zshrc. Must parse in both shells.
 
 # Inherited PATH / LD_LIBRARY_PATH are kept, not reset: a pyxis container sources
 # this file and its image-provided entries (torch/lib, hpcx) must survive.
@@ -108,22 +107,4 @@ case $_pids_max in
     *) ulimit -u "$_pids_max" 2>/dev/null ;;
 esac
 ulimit -n "$(ulimit -Hn)" 2>/dev/null
-unset _pids_max
-
-alias vi=nvim
-alias cp="cp -r"
-alias rm="rm -r"
-alias mkdir="mkdir -p"
-alias ll="ls -lh"
-alias salloc="SHELL=/bin/bash salloc"
-alias claude='claude --model "opus" --effort high'
-
-# Interactive or login shell; an ssh command shell (rsync/scp/git-over-ssh) is
-# neither but still sources .bashrc. .zshrc is interactive-only.
-if [ -n "$ZSH_VERSION" ]; then
-    _my_shell() { return 0; }
-else
-    _my_shell() { [[ $- == *i* ]] || shopt -q login_shell; }
-fi
-
-unset _arch
+unset _pids_max _arch

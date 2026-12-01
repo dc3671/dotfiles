@@ -24,8 +24,8 @@ Tool binaries are not installed by the script. Unpack them per arch into `$HOME`
 | Path | Role |
 |---|---|
 | `.bash_profile` | interactive login outside a job/container: exec this arch's zsh if installed (`NOZSH=1` keeps bash); else source `.bashrc` |
-| `.zshrc` / `.bashrc` | framework only (oh-my-zsh + p10k / oh-my-bash + ble.sh), then `shell/common.sh` and `scripts/ssh-reconnect.sh` |
-| `shell/common.sh` | env, arch-aware PATH, aliases, ulimit, per-host `TMUX_TMPDIR=~/.tmux/sock.<host>`; scrubs inherited conda PATH and `CONDA_*` vars |
+| `.zshrc` / `.bashrc` | load `shell/common.sh` before frameworks (oh-my-zsh + p10k / oh-my-bash + ble.sh), then `shell/aliases.sh` so user aliases win; `scripts/ssh-reconnect.sh` runs last (Bash: interactive or login only) |
+| `shell/common.sh` | env, arch-aware PATH, ulimit, per-host `TMUX_TMPDIR=~/.tmux/sock.<host>`; scrubs inherited conda PATH and `CONDA_*` vars |
 | `.tmux.conf` | prefix `C-x`; boots `scripts/claude-hub-boot.sh` and `scripts/lab-tunnel-boot.sh` |
 | `tmux/extras.conf` | `tmux/sysstat.sh` CPU/mem/NIC widget on status-right; fork-free, on by default, `TMUX_EXTRAS=0` disables |
 | `nvim/` | lazy.nvim config, plugins pinned in `nvim/lazy-lock.json` |
