@@ -25,7 +25,7 @@
 # died hard). Login nodes reboot one at a time (hecate 2026-11: 04 on 11-04, 03
 # on 11-05, 02 up since 10-14), so some standby is normally alive.
 #
-# --peers: each supervisor runs `ensure` on every peer over GSSAPI every 10 min,
+# --peers: each supervisor runs `ensure` on every peer over GSSAPI every 15 min,
 # so a rebooted login node rejoins without a login. The TGT is delegated only to
 # a peer without a valid one, and lasts until renew-until: 7 days after the MFA
 # login that issued it. `stop` sets an off-mark that `ensure` honours.
@@ -33,7 +33,7 @@
 # KCM caps a uid at 64 caches and each delegated login adds one and makes it the
 # primary. At the cap every write fails (`Internal credentials cache error`), so
 # renewals stop and the primary can be left empty (hecate 2026-11-06: delegating
-# every 10 min filled 3 nodes in ~5h). krb_tidy runs every 10 min to prevent it.
+# every 10 min filled 3 nodes in ~5h). krb_tidy runs every 15 min to prevent it.
 #
 # $HOME is shared between login nodes: park_<hub>_<port>.pid names the holder
 # ("<pid> <host>"), park_<hub>_<port>.<host>.node each node's supervisor. One
@@ -136,7 +136,7 @@ hub_master_ok() {  # 0 hub's MFA master for $PORT runs a command, 1 it fails, 2 
     case "$out" in ok) return 0 ;; fail) return 1 ;; *) return 2 ;; esac
 }
 
-MASTER_MAX_AGE=${MASTER_MAX_AGE:-603900}  # 7d - 15 min, seconds; polled every 15 min
+MASTER_MAX_AGE=${MASTER_MAX_AGE:-603900}  # 7d - 15 min, seconds; one 15-min round of margin
 retire_hub_master() {  # -O stop the hub's MFA master for $PORT once past MASTER_MAX_AGE
     ssh -n -o BatchMode=yes -o ConnectTimeout=6 "$HUB" \
         "for s in ~/.ssh/cm-*@127.0.0.1:$PORT; do p=\$(ssh -S \"\$s\" -O check x 2>&1 | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
@@ -252,8 +252,7 @@ supervise)  # internal: the detached loop itself
     trap 'kill 0 2>/dev/null; [ "$(rec_pid "$PIDFILE")" = "$$" ] && rm -f "$PIDFILE"
           [ "$(cat "$NODEFILE" 2>/dev/null)" = "$$" ] && rm -f "$NODEFILE"; exit 0' TERM INT
     ( sleep 30; while kill -0 $$ 2>/dev/null; do
-        krb_tidy; [ -n "$PEERS" ] && seed_peers; sleep 600; done ) &
-    ( sleep 60; while kill -0 $$ 2>/dev/null; do retire_hub_master; sleep 900; done ) &
+        krb_tidy; [ -n "$PEERS" ] && seed_peers; retire_hub_master; sleep 900; done ) &
     misses=0; gfails=0; n=0; role=""
     while :; do
         take=0
