@@ -14,8 +14,9 @@ source "$ZSH/oh-my-zsh.sh"
 [[ -f "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
 
 # User overrides and SSH agent
-unsetopt PROMPT_SP
-setopt ignoreeof
+unsetopt PROMPT_SP  # Don't preserve output missing a final newline.
+setopt ignoreeof    # Prevent accidental Ctrl-D exit at an empty prompt.
+source "$__dotfiles/shell/autosuggest-ctrl-e.zsh"
 source "$__dotfiles/shell/aliases.sh"
 source "$__dotfiles/scripts/ssh-reconnect.sh"
 unset __dotfiles
