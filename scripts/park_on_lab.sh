@@ -11,6 +11,7 @@
 #   park_on_lab.sh stop    -p 2222                    # this node only; sets the off-mark
 #   park_on_lab.sh restart -p 2222 [--peers "h1 h2"]
 #   park_on_lab.sh krb-tidy                           # prune KCM, fix primary, renew
+#   park_on_lab.sh retire-master -p 2222              # stop an over-age hub MFA master
 #
 # Detached background process, not tmux and not systemd --user: `loginctl
 # enable-linger` is "Access denied" here so a user unit dies with the last login
@@ -51,6 +52,12 @@
 # Before a health steal, the hub's MFA master (if any) runs `true` through the
 # holder; success vetoes the steal, which would kill that master and cost an MFA.
 # 2026-11-07: a ~1 min sshd auth stall on hecate03 hit both rounds, 04 stole.
+#
+# The hub's MFA master outlives its credential: every session re-runs
+# mfa_switch_user.sh, whose gssapi-keyex hop needs the TGT the MFA login issued,
+# renewable 7 days from it (= master age). Past that, sessions hang silently on a
+# hidden ksu prompt. Every 10 min each supervisor `-O stop`s a master older than
+# MASTER_MAX_AGE (live sessions survive), so the next `ssh -t lab ssh X-tun` asks MFA.
 #
 # The hub-side sshd pid is recorded on the hub (~/.tmp/tunnels/park_<port>.sshd)
 # so a steal kills exactly that connection; lab has no fuser/ss/lsof.
@@ -127,6 +134,15 @@ hub_master_ok() {  # 0 hub's MFA master for $PORT runs a command, 1 it fails, 2 
          timeout 90 ssh -S \"\$s\" -o ControlMaster=no -o BatchMode=yes x true </dev/null >/dev/null 2>&1 && echo ok || echo fail; exit
          done; echo none" 2>/dev/null)
     case "$out" in ok) return 0 ;; fail) return 1 ;; *) return 2 ;; esac
+}
+
+MASTER_MAX_AGE=${MASTER_MAX_AGE:-603900}  # 7d - 15 min, seconds
+retire_hub_master() {  # -O stop the hub's MFA master for $PORT once past MASTER_MAX_AGE
+    ssh -n -o BatchMode=yes -o ConnectTimeout=6 "$HUB" \
+        "for s in ~/.ssh/cm-*@127.0.0.1:$PORT; do p=\$(ssh -S \"\$s\" -O check x 2>&1 | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+         [ -n \"\$p\" ] || continue; a=\$(ps -o etimes= -p \$p | tr -d ' ')
+         [ \"\${a:-0}\" -ge $MASTER_MAX_AGE ] && ssh -S \"\$s\" -O stop x 2>/dev/null && echo \"retired hub MFA master \$p (\${a}s old)\"
+         done" 2>/dev/null | sed "s/^/$(date -Is) /"
 }
 
 gss_ok() {  # can $1 be logged into over GSSAPI? No valid TGT here = cannot judge = yes
@@ -236,7 +252,7 @@ supervise)  # internal: the detached loop itself
     trap 'kill 0 2>/dev/null; [ "$(rec_pid "$PIDFILE")" = "$$" ] && rm -f "$PIDFILE"
           [ "$(cat "$NODEFILE" 2>/dev/null)" = "$$" ] && rm -f "$NODEFILE"; exit 0' TERM INT
     ( sleep 30; while kill -0 $$ 2>/dev/null; do
-        krb_tidy; [ -n "$PEERS" ] && seed_peers; sleep 600; done ) &
+        krb_tidy; [ -n "$PEERS" ] && seed_peers; retire_hub_master; sleep 600; done ) &
     misses=0; gfails=0; n=0; role=""
     while :; do
         take=0
@@ -323,6 +339,8 @@ stop)
     ;;
 krb-tidy)
     krb_tidy; exit 0 ;;
+retire-master)
+    paths; retire_hub_master; exit 0 ;;
 restart)
     "$SCRIPT" stop -p "$PORT" -H "$HUB"; exec "$SCRIPT" start -p "$PORT" -H "$HUB" --peers "$PEERS" ;;
 status)
@@ -357,5 +375,5 @@ status)
     exit 0
     ;;
 *)
-    echo "usage: $0 {start|ensure|stop|restart|status|krb-tidy} -p <port> [-H <hub>] [--peers \"h1 h2\"] [--check] [--steal]" >&2; exit 2 ;;
+    echo "usage: $0 {start|ensure|stop|restart|status|krb-tidy|retire-master} -p <port> [-H <hub>] [--peers \"h1 h2\"] [--check] [--steal]" >&2; exit 2 ;;
 esac
