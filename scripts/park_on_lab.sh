@@ -56,7 +56,7 @@
 # The hub's MFA master outlives its credential: every session re-runs
 # mfa_switch_user.sh, whose gssapi-keyex hop needs the TGT the MFA login issued,
 # renewable 7 days from it (= master age). Past that, sessions hang silently on a
-# hidden ksu prompt. Every 10 min each supervisor `-O stop`s a master older than
+# hidden ksu prompt. Every 15 min each supervisor `-O stop`s a master older than
 # MASTER_MAX_AGE (live sessions survive), so the next `ssh -t lab ssh X-tun` asks MFA.
 #
 # The hub-side sshd pid is recorded on the hub (~/.tmp/tunnels/park_<port>.sshd)
@@ -136,7 +136,7 @@ hub_master_ok() {  # 0 hub's MFA master for $PORT runs a command, 1 it fails, 2 
     case "$out" in ok) return 0 ;; fail) return 1 ;; *) return 2 ;; esac
 }
 
-MASTER_MAX_AGE=${MASTER_MAX_AGE:-603900}  # 7d - 15 min, seconds
+MASTER_MAX_AGE=${MASTER_MAX_AGE:-603900}  # 7d - 15 min, seconds; polled every 15 min
 retire_hub_master() {  # -O stop the hub's MFA master for $PORT once past MASTER_MAX_AGE
     ssh -n -o BatchMode=yes -o ConnectTimeout=6 "$HUB" \
         "for s in ~/.ssh/cm-*@127.0.0.1:$PORT; do p=\$(ssh -S \"\$s\" -O check x 2>&1 | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
@@ -252,7 +252,8 @@ supervise)  # internal: the detached loop itself
     trap 'kill 0 2>/dev/null; [ "$(rec_pid "$PIDFILE")" = "$$" ] && rm -f "$PIDFILE"
           [ "$(cat "$NODEFILE" 2>/dev/null)" = "$$" ] && rm -f "$NODEFILE"; exit 0' TERM INT
     ( sleep 30; while kill -0 $$ 2>/dev/null; do
-        krb_tidy; [ -n "$PEERS" ] && seed_peers; retire_hub_master; sleep 600; done ) &
+        krb_tidy; [ -n "$PEERS" ] && seed_peers; sleep 600; done ) &
+    ( sleep 60; while kill -0 $$ 2>/dev/null; do retire_hub_master; sleep 900; done ) &
     misses=0; gfails=0; n=0; role=""
     while :; do
         take=0
