@@ -42,7 +42,16 @@ CHW="$HOME/.local/bin/claude-hub-worker"
 [ -x "$CHW" ] || CHW=$(command -v claude-hub-worker 2>/dev/null)
 [ -x "$CHW" ] || exit 0          # hub not installed on this machine: silent no-op
 
-listing=$("$CHW" list 2>/dev/null) || exit 0
+# Serialize concurrent boots on this host (two wrappers racing overwrote
+# wrapper.pid with the killed PID, leaving `list` falsely showing "not running").
+# Local /tmp scopes the lock per host (not NFS $HOME); close fd 9 before calling
+# $CHW so the detached wrapper does not inherit and hold the lock.
+LOCK="/tmp/claude-hub-boot-$(id -u).lock"
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null && { flock -n 9 || exit 0; }
+fi
+
+listing=$("$CHW" list 9>&- 2>/dev/null) || exit 0
 
 name="${CLAUDE_HUB_WORKER:-}"
 if [ -z "$name" ]; then
@@ -71,5 +80,17 @@ export ANTHROPIC_MODEL=claude-opus-5-5
 
 log "restart $name ($reason) on $(hostname -s)"
 # --yes: migration prompts for confirmation otherwise, and there is no tty here.
-out=$("$CHW" restart --yes "$name" 2>&1); rc=$?
+out=$("$CHW" restart --yes "$name" 9>&- 2>&1); rc=$?
 log "  rc=$rc ${out//$'\n'/ | }"
+# Hold the lock briefly until the detached wrapper writes wrapper.pid so a
+# closely staggered boot call sees "running" rather than starting a second one.
+if [ "$rc" -eq 0 ]; then
+    for _ in 1 2 3 4 5 6; do
+        row=$("$CHW" list 9>&- 2>/dev/null | grep -E "^${name}[[:space:]]")
+        case "$row" in
+            *"not running"|*"running ("*) ;;
+            *running) break ;;
+        esac
+        sleep 0.5
+    done
+fi
