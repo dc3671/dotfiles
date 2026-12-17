@@ -2,7 +2,7 @@
 #
 # Park this login node's sshd on the lab hub when the tmux server starts.
 #
-# Invoked from .tmux.conf via `run-shell -b`, same slot as claude-hub-boot.sh.
+# Invoked from .tmux.conf via `run-shell -b`, same slot as agent-man-boot.sh.
 # That also fires on every `prefix + r`, so every step here has to be idempotent
 # — park_on_lab.sh's ensure is, and it leaves a node alone after a manual `stop`.
 #
